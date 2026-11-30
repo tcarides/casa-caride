@@ -10,6 +10,9 @@ import { VIEW_AS_COOKIE, viewAsWriteBlock } from '@casa/view-as'
 const CANONICAL = 'https://casa-caride.vercel.app/super'
 
 export async function middleware(req: NextRequest) {
+  // Solo frena si la cookie de "ver como" se puede verificar y sigue vigente.
+  // Una cookie vencida, rota, o que el shell ya descartó, no puede comerse
+  // el POST de Terminar compra: el dueño escribe en su lista.
   const blocked = await viewAsWriteBlock({
     method: req.method,
     pathname: req.nextUrl.pathname,

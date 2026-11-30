@@ -738,6 +738,25 @@ main {
   text-decoration: underline;
 }
 
+.save-toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(5.5rem + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 60;
+  width: min(440px, calc(100% - 1.5rem));
+  padding: 0.85rem 1rem;
+  border-radius: 14px;
+  background: var(--bg-1, #141414);
+  color: var(--text-pri, #f2f2f0);
+  border: 1px solid var(--danger);
+  box-shadow: var(--shadow-lg);
+  font-size: 0.92rem;
+  font-weight: 700;
+  line-height: 1.35;
+  text-align: center;
+}
+
 /* ---------- Modal de compartir ---------- */
 .share-empty {
   margin: 0.2rem 0 0;

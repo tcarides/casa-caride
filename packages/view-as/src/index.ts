@@ -160,27 +160,16 @@ export async function viewAsWriteBlock(input: {
 }): Promise<ReadonlyBody | null> {
   if (!shouldBlockWrite(input.method, input.pathname, input.header)) return null
   if (!input.cookie) return null
-  // Sin secreto no podemos verificar la firma. Una cookie vencida, rota o
-  // vacía no es "ver como": no frenamos la escritura. Solo frenamos si el
-  // payload todavía parece vigente (el shell, que tiene AUTH_SECRET, es
-  // quien decide de verdad).
-  if (!input.secret) {
-    return payloadStillOpen(input.cookie) ? readonlyBody('otra persona') : null
-  }
+  // Sin AUTH_SECRET no podemos abrir la cookie. Frenar igual —cualquier
+  // residuo de cc_view_as, aunque esté vencido— hacía que "Terminar compra"
+  // devolviera 403: el shell ya no la tomaba como impersonación activa y el
+  // rewrite igual se la mandaba a la zona. El shell, que sí tiene el secreto,
+  // bloquea la vista real antes del rewrite. Acá solo frenamos una cookie
+  // que podemos verificar y que sigue vigente.
+  if (!input.secret) return null
   const opened = await openViewAs(input.cookie, input.secret)
   if (!opened.ok) return null
   return readonlyBody(opened.view.name)
-}
-
-function payloadStillOpen(token: string): boolean {
-  const dot = token.indexOf('.')
-  if (dot <= 0 || dot !== token.lastIndexOf('.')) return false
-  try {
-    const json = JSON.parse(new TextDecoder().decode(b64urlDecode(token.slice(0, dot)))) as Record<string, unknown>
-    return typeof json.exp === 'number' && Number.isFinite(json.exp) && json.exp > Date.now()
-  } catch {
-    return false
-  }
 }
 
 function normalizePath(pathname: string): string {

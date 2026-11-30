@@ -117,8 +117,9 @@ test('un DELETE sin impersonación activa no se frena', async () => {
   })
   assert.equal(basura, null)
 
-  // La zona a veces no tiene el secreto a mano. Igual: vencida o rota no es
-  // "ver como", y no puede comerse el DELETE de la lista.
+  // La zona (edge) a veces no tiene AUTH_SECRET inlineado. Cualquier residuo
+  // de la cookie no puede frenar la escritura: el shell es el que corta la
+  // impersonación de verdad.
   const vencidaSinSecreto = await viewAsWriteBlock({
     method: 'DELETE', pathname: '/super/api/list', cookie: vencida, secret: undefined, header: h,
   })
@@ -129,10 +130,21 @@ test('un DELETE sin impersonación activa no se frena', async () => {
   })
   assert.equal(basuraSinSecreto, null)
 
+  const vigenteSinSecreto = await viewAsWriteBlock({
+    method: 'POST', pathname: '/super/api/reset', cookie: token, secret: undefined, header: h,
+  })
+  assert.equal(vigenteSinSecreto, null)
+
   const vigente = await viewAsWriteBlock({
     method: 'DELETE', pathname: '/super/api/list', cookie: token, secret: SECRET, header: h,
   })
   assert.equal(vigente?.code, 'view_as_readonly')
+
+  const terminar = await viewAsWriteBlock({
+    method: 'POST', pathname: '/super/api/reset', cookie: token, secret: SECRET, header: h,
+  })
+  assert.equal(terminar?.code, 'view_as_readonly')
+  assert.match(terminar?.error ?? '', /Clara/)
 })
 
 test('al reenviar a la zona se sacan las cookies de ver como y queda la sesión', () => {
