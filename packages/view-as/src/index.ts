@@ -127,6 +127,30 @@ export function shouldBlockWrite(method: string, pathname: string, header: Heade
   return true
 }
 
+/**
+ * Saca cookies por nombre de un header Cookie. El shell lo usa para no
+ * reenviarle a una zona una cc_view_as que ya no es una impersonación
+ * activa: si no, el middleware de la zona ve la cookie y responde 403
+ * a cualquier POST/PATCH/DELETE.
+ */
+export function stripCookieHeader(
+  header: string | null | undefined,
+  names: readonly string[],
+): string {
+  if (!header) return ''
+  const drop = new Set(names)
+  return header
+    .split(';')
+    .map((part) => part.trim())
+    .filter((part) => {
+      if (!part) return false
+      const eq = part.indexOf('=')
+      const name = (eq < 0 ? part : part.slice(0, eq)).trim()
+      return !drop.has(name)
+    })
+    .join('; ')
+}
+
 export async function viewAsWriteBlock(input: {
   method: string
   pathname: string
@@ -136,12 +160,27 @@ export async function viewAsWriteBlock(input: {
 }): Promise<ReadonlyBody | null> {
   if (!shouldBlockWrite(input.method, input.pathname, input.header)) return null
   if (!input.cookie) return null
-  // Sin secreto no podemos verificar: si la cookie está, frenamos igual.
-  // El shell (que sí tiene AUTH_SECRET) es el que la emite.
-  if (!input.secret) return readonlyBody('otra persona')
+  // Sin secreto no podemos verificar la firma. Una cookie vencida, rota o
+  // vacía no es "ver como": no frenamos la escritura. Solo frenamos si el
+  // payload todavía parece vigente (el shell, que tiene AUTH_SECRET, es
+  // quien decide de verdad).
+  if (!input.secret) {
+    return payloadStillOpen(input.cookie) ? readonlyBody('otra persona') : null
+  }
   const opened = await openViewAs(input.cookie, input.secret)
   if (!opened.ok) return null
   return readonlyBody(opened.view.name)
+}
+
+function payloadStillOpen(token: string): boolean {
+  const dot = token.indexOf('.')
+  if (dot <= 0 || dot !== token.lastIndexOf('.')) return false
+  try {
+    const json = JSON.parse(new TextDecoder().decode(b64urlDecode(token.slice(0, dot)))) as Record<string, unknown>
+    return typeof json.exp === 'number' && Number.isFinite(json.exp) && json.exp > Date.now()
+  } catch {
+    return false
+  }
 }
 
 function normalizePath(pathname: string): string {

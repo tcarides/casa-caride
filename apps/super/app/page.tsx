@@ -1,5 +1,6 @@
 'use client'
 import { apiFetch } from '@/lib/api'
+import { confirmDeleteList } from '@/lib/delete-list'
 
 import {
   useCallback, useEffect, useRef, useState,
@@ -300,6 +301,61 @@ export default function Home() {
     })
   }
 
+  // ---------- borrar la lista y empezar de cero (solo el dueño) ----------
+  async function deleteMyList() {
+    if (!current?.mine || listIdRef.current == null) return
+    const pregunta = confirmDeleteList(
+      current.name,
+      shares.map((s) => s.name),
+    )
+    if (!confirm(pregunta)) return
+    const id = current.id
+    pending.current += 1
+    let failed = false
+    try {
+      const res = await apiFetch(`/api/list?list=${id}`, { method: 'DELETE' })
+      if (!res.ok) {
+        failed = true
+        let code: string | undefined
+        try {
+          code = ((await res.json()) as { code?: string }).code
+        } catch {
+          /* cuerpo vacío */
+        }
+        if (code !== 'view_as_readonly') {
+          alert(
+            res.status === 403
+              ? 'Solo quien creó la lista puede borrarla.'
+              : 'No se pudo borrar la lista. Probá de nuevo.',
+          )
+        }
+      } else {
+        const data = (await res.json()) as { list?: ListSummary; lists?: ListSummary[] }
+        if (!data.list) throw new Error('delete-list')
+        listIdRef.current = data.list.id
+        try {
+          localStorage.setItem('super:list', String(data.list.id))
+        } catch {
+          /* sin storage */
+        }
+        setCurrent({ ...data.list, mine: true })
+        setLists(data.lists ?? [{ ...data.list, mine: true }])
+        setShares([])
+        setItems([])
+        setCategories([])
+        setEditing(null)
+        setSharingOpen(false)
+        setView('lista')
+      }
+    } catch {
+      failed = true
+      alert('No se pudo borrar la lista. Probá de nuevo.')
+    } finally {
+      pending.current -= 1
+    }
+    if (failed) fetchState()
+  }
+
   // ---------- reset ----------
   async function resetTrip() {
     if (!confirm('¿Terminar la compra? Se va a vaciar la lista (el catálogo queda).')) return
@@ -381,23 +437,30 @@ export default function Home() {
           </div>
 
           {current && (
-            <div className="list-bar">
-              <ListSwitcher lists={lists} current={current} onSelect={selectList} />
-              {current.mine ? (
-                <button
-                  type="button"
-                  className="share-btn"
-                  onClick={() => setSharingOpen(true)}
-                >
-                  <span aria-hidden>👥</span>
-                  Compartir{shares.length ? ` · ${shares.length}` : ''}
+            <>
+              <div className="list-bar">
+                <ListSwitcher lists={lists} current={current} onSelect={selectList} />
+                {current.mine ? (
+                  <button
+                    type="button"
+                    className="share-btn"
+                    onClick={() => setSharingOpen(true)}
+                  >
+                    <span aria-hidden>👥</span>
+                    Compartir{shares.length ? ` · ${shares.length}` : ''}
+                  </button>
+                ) : (
+                  <span className="shared-badge" title={`Lista de ${current.ownerName}`}>
+                    Compartida por {current.ownerName}
+                  </span>
+                )}
+              </div>
+              {current.mine && (
+                <button type="button" className="list-reset" onClick={deleteMyList}>
+                  Borrar lista y empezar de nuevo
                 </button>
-              ) : (
-                <span className="shared-badge" title={`Lista de ${current.ownerName}`}>
-                  Compartida por {current.ownerName}
-                </span>
               )}
-            </div>
+            </>
           )}
 
           <div className="tabs" role="tablist">
