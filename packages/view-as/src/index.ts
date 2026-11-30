@@ -127,6 +127,30 @@ export function shouldBlockWrite(method: string, pathname: string, header: Heade
   return true
 }
 
+/**
+ * Saca cookies por nombre de un header Cookie. El shell lo usa para no
+ * reenviarle a una zona una cc_view_as que ya no es una impersonación
+ * activa: si no, el middleware de la zona ve la cookie y responde 403
+ * a cualquier POST/PATCH/DELETE.
+ */
+export function stripCookieHeader(
+  header: string | null | undefined,
+  names: readonly string[],
+): string {
+  if (!header) return ''
+  const drop = new Set(names)
+  return header
+    .split(';')
+    .map((part) => part.trim())
+    .filter((part) => {
+      if (!part) return false
+      const eq = part.indexOf('=')
+      const name = (eq < 0 ? part : part.slice(0, eq)).trim()
+      return !drop.has(name)
+    })
+    .join('; ')
+}
+
 export async function viewAsWriteBlock(input: {
   method: string
   pathname: string
@@ -136,9 +160,13 @@ export async function viewAsWriteBlock(input: {
 }): Promise<ReadonlyBody | null> {
   if (!shouldBlockWrite(input.method, input.pathname, input.header)) return null
   if (!input.cookie) return null
-  // Sin secreto no podemos verificar: si la cookie está, frenamos igual.
-  // El shell (que sí tiene AUTH_SECRET) es el que la emite.
-  if (!input.secret) return readonlyBody('otra persona')
+  // Sin AUTH_SECRET no podemos abrir la cookie. Frenar igual —cualquier
+  // residuo de cc_view_as, aunque esté vencido— hacía que "Terminar compra"
+  // devolviera 403: el shell ya no la tomaba como impersonación activa y el
+  // rewrite igual se la mandaba a la zona. El shell, que sí tiene el secreto,
+  // bloquea la vista real antes del rewrite. Acá solo frenamos una cookie
+  // que podemos verificar y que sigue vigente.
+  if (!input.secret) return null
   const opened = await openViewAs(input.cookie, input.secret)
   if (!opened.ok) return null
   return readonlyBody(opened.view.name)

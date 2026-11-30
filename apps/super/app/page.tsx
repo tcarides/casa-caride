@@ -1,5 +1,7 @@
 'use client'
 import { apiFetch } from '@/lib/api'
+import { confirmDeleteList } from '@/lib/delete-list'
+import { ensureOk, itemsAfterReset, runMutation } from '@/lib/mutations'
 
 import {
   useCallback, useEffect, useRef, useState,
@@ -37,6 +39,14 @@ export default function Home() {
   const [sharingOpen, setSharingOpen] = useState(false)
   const listIdRef = useRef<number | null>(null) // lista activa (para el poll)
   const pending = useRef(0)
+  const [toast, setToast] = useState<string | null>(null)
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  function showToast(message: string) {
+    setToast(message)
+    if (toastTimer.current) clearTimeout(toastTimer.current)
+    toastTimer.current = setTimeout(() => setToast(null), 5600)
+  }
 
   // ---------- carga + sincronización ----------
   const fetchState = useCallback(async () => {
@@ -109,15 +119,14 @@ export default function Home() {
     }
   }, [fetchState])
 
-  async function mutate(fn: () => Promise<void>) {
-    pending.current += 1
-    try {
-      await fn()
-    } catch {
-      await fetchState()
-    } finally {
-      pending.current -= 1
-    }
+  function mutate(fn: () => Promise<void>, fallback?: string) {
+    return runMutation({
+      pending,
+      perform: fn,
+      refetch: () => fetchState(),
+      onError: showToast,
+      fallback,
+    })
   }
 
   // ---------- items ----------
@@ -133,7 +142,7 @@ export default function Home() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       })
-      if (!res.ok) throw new Error('patch')
+      await ensureOk(res)
     })
   }
 
@@ -176,7 +185,7 @@ export default function Home() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name, categoryId, needed: true, listId: listIdRef.current }),
       })
-      if (!res.ok) throw new Error('add')
+      await ensureOk(res)
       const saved = (await res.json()) as Item
       setItems((prev) => prev.map((i) => (i.id === tempId ? saved : i)))
     })
@@ -189,7 +198,7 @@ export default function Home() {
     if (typeof item.id === 'string' && item.id.startsWith('tmp-')) return
     await mutate(async () => {
       const res = await apiFetch(`/api/items/${item.id}`, { method: 'DELETE' })
-      if (!res.ok) throw new Error('delete')
+      await ensureOk(res)
     })
   }
 
@@ -205,7 +214,7 @@ export default function Home() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name: clean, listId: listIdRef.current }),
       })
-      if (!res.ok) throw new Error('cat')
+      await ensureOk(res)
       const cat = (await res.json()) as Category
       setCategories((prev) => [...prev, cat])
     })
@@ -223,7 +232,7 @@ export default function Home() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name }),
       })
-      if (!res.ok) throw new Error('rename-cat')
+      await ensureOk(res)
     })
   }
 
@@ -238,7 +247,7 @@ export default function Home() {
     next[swapIdx] = { ...a, position: b.position }
     setCategories(next)
     await mutate(async () => {
-      await Promise.all([
+      const [left, right] = await Promise.all([
         apiFetch(`/api/categories/${a.id}`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
@@ -250,6 +259,8 @@ export default function Home() {
           body: JSON.stringify({ position: a.position }),
         }),
       ])
+      await ensureOk(left)
+      await ensureOk(right)
     })
   }
 
@@ -265,7 +276,7 @@ export default function Home() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ listId: current.id, name: clean }),
       })
-      if (!res.ok) throw new Error('rename-list')
+      await ensureOk(res)
     })
   }
 
@@ -280,7 +291,7 @@ export default function Home() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ listId: current.id, email: user.email, name: user.name }),
       })
-      if (!res.ok) throw new Error('share')
+      await ensureOk(res)
       const data = (await res.json()) as { shares: Share[] }
       setShares(data.shares || [])
     })
@@ -294,35 +305,66 @@ export default function Home() {
         `/api/share?list=${current.id}&email=${encodeURIComponent(email)}`,
         { method: 'DELETE' }
       )
-      if (!res.ok) throw new Error('unshare')
+      await ensureOk(res)
       const data = (await res.json()) as { shares: Share[] }
       setShares(data.shares || [])
     })
   }
 
+  // ---------- borrar la lista y empezar de cero (solo el dueño) ----------
+  async function deleteMyList() {
+    if (!current?.mine || listIdRef.current == null) return
+    const pregunta = confirmDeleteList(
+      current.name,
+      shares.map((s) => s.name),
+    )
+    if (!confirm(pregunta)) return
+    const id = current.id
+    await mutate(async () => {
+      const res = await apiFetch(`/api/list?list=${id}`, { method: 'DELETE' })
+      await ensureOk(res)
+      const data = (await res.json()) as { list?: ListSummary; lists?: ListSummary[] }
+      if (!data.list) throw new Error('delete-list')
+      listIdRef.current = data.list.id
+      try {
+        localStorage.setItem('super:list', String(data.list.id))
+      } catch {
+        /* sin storage */
+      }
+      setCurrent({ ...data.list, mine: true })
+      setLists(data.lists ?? [{ ...data.list, mine: true }])
+      setShares([])
+      setItems([])
+      setCategories([])
+      setEditing(null)
+      setSharingOpen(false)
+      setView('lista')
+    }, 'No se pudo borrar la lista. Probá de nuevo.')
+  }
+
   // ---------- reset ----------
   async function resetTrip() {
     if (!confirm('¿Terminar la compra? Se va a vaciar la lista (el catálogo queda).')) return
-    setItems((prev) => prev.map((i) => ({ ...i, needed: false, checked: false })))
+    setItems((prev) => itemsAfterReset(prev, 'trip'))
     await mutate(async () => {
       const res = await apiFetch('/api/reset', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ scope: 'trip', listId: listIdRef.current }),
       })
-      if (!res.ok) throw new Error('reset')
+      await ensureOk(res)
     })
   }
 
   async function uncheckAll() {
-    setItems((prev) => prev.map((i) => ({ ...i, checked: false })))
+    setItems((prev) => itemsAfterReset(prev, 'checked'))
     await mutate(async () => {
       const res = await apiFetch('/api/reset', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ scope: 'checked', listId: listIdRef.current }),
       })
-      if (!res.ok) throw new Error('uncheck')
+      await ensureOk(res)
     })
   }
 
@@ -381,23 +423,30 @@ export default function Home() {
           </div>
 
           {current && (
-            <div className="list-bar">
-              <ListSwitcher lists={lists} current={current} onSelect={selectList} />
-              {current.mine ? (
-                <button
-                  type="button"
-                  className="share-btn"
-                  onClick={() => setSharingOpen(true)}
-                >
-                  <span aria-hidden>👥</span>
-                  Compartir{shares.length ? ` · ${shares.length}` : ''}
+            <>
+              <div className="list-bar">
+                <ListSwitcher lists={lists} current={current} onSelect={selectList} />
+                {current.mine ? (
+                  <button
+                    type="button"
+                    className="share-btn"
+                    onClick={() => setSharingOpen(true)}
+                  >
+                    <span aria-hidden>👥</span>
+                    Compartir{shares.length ? ` · ${shares.length}` : ''}
+                  </button>
+                ) : (
+                  <span className="shared-badge" title={`Lista de ${current.ownerName}`}>
+                    Compartida por {current.ownerName}
+                  </span>
+                )}
+              </div>
+              {current.mine && (
+                <button type="button" className="list-reset" onClick={deleteMyList}>
+                  Borrar lista y empezar de nuevo
                 </button>
-              ) : (
-                <span className="shared-badge" title={`Lista de ${current.ownerName}`}>
-                  Compartida por {current.ownerName}
-                </span>
               )}
-            </div>
+            </>
           )}
 
           <div className="tabs" role="tablist">
@@ -476,6 +525,12 @@ export default function Home() {
           onSave={saveEdit}
           onDelete={deleteItem}
         />
+      )}
+
+      {toast && (
+        <div className="save-toast" role="alert">
+          {toast}
+        </div>
       )}
 
       {sharingOpen && current?.mine && (

@@ -238,6 +238,19 @@ export async function renameList(listId: number, name: string): Promise<void> {
   await sql`UPDATE lists SET name = ${name} WHERE id = ${listId}`
 }
 
+/**
+ * Borra la lista del dueño: productos, secciones y la fila (los shares caen
+ * por CASCADE). No toca las listas de otras personas.
+ */
+export async function deleteOwnedList(listId: number): Promise<void> {
+  const sql = getSql()
+  await sql.transaction([
+    sql`DELETE FROM items WHERE list_id = ${listId}`,
+    sql`DELETE FROM categories WHERE list_id = ${listId}`,
+    sql`DELETE FROM lists WHERE id = ${listId}`,
+  ])
+}
+
 export async function listShares(listId: number): Promise<ShareRow[]> {
   const sql = getSql()
   const rows = (await sql`

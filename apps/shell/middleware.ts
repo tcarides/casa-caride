@@ -10,6 +10,7 @@ import {
   openViewAs,
   readonlyBody,
   shouldBlockWrite,
+  stripCookieHeader,
   viewAsCookieOptions,
   type ViewAs,
 } from '@casa/view-as'
@@ -27,6 +28,20 @@ function clearViewAs(res: NextResponse) {
   res.cookies.set(VIEW_AS_COOKIE, '', viewAsCookieOptions(0, true))
   res.cookies.set(VIEW_AS_HINT, '', viewAsCookieOptions(0, false))
   return res
+}
+
+// La cookie ya no corresponde a esta sesión (vencida, firma mala, o de otro
+// admin). La borramos en la respuesta y, además, no se la reenviamos a la
+// zona: el rewrite manda el Cookie original, y el middleware de súper (y del
+// resto) responde 403 a un DELETE/POST si ve una cc_view_as que no puede
+// descartar. Sin esto, el dueño no puede borrar su lista aunque no esté
+// viendo como nadie.
+function continueWithoutStaleViewAs(req: { headers: Headers }): NextResponse {
+  const headers = new Headers(req.headers)
+  const cookie = stripCookieHeader(req.headers.get('cookie'), [VIEW_AS_COOKIE, VIEW_AS_HINT])
+  if (cookie) headers.set('cookie', cookie)
+  else headers.delete('cookie')
+  return NextResponse.next({ request: { headers } })
 }
 
 // Acceso por niveles (la home y las apps públicas no requieren login).
@@ -70,7 +85,7 @@ export default auth(async (req) => {
 
   const done = (res?: NextResponse) => {
     if (!res && !clear) return
-    const out = res ?? NextResponse.next()
+    const out = res ?? continueWithoutStaleViewAs(req)
     return clear ? clearViewAs(out) : out
   }
 

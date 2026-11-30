@@ -7,6 +7,7 @@ import {
   readonlyMessage,
   sealViewAs,
   shouldBlockWrite,
+  stripCookieHeader,
   viewAsWriteBlock,
 } from './index.ts'
 
@@ -92,4 +93,71 @@ test('bloquea escrituras y deja pasar la navegación y el salir', async () => {
     method: 'POST', pathname: '/api/grupos', cookie: 'no-es-valida', secret: SECRET, header: h({}),
   })
   assert.equal(junk, null)
+})
+
+test('un DELETE sin impersonación activa no se frena', async () => {
+  const h = () => null
+  const token = await sealViewAs(clara, SECRET)
+  const vencida = await sealViewAs({ ...clara, exp: Date.now() - 1000 }, SECRET)
+
+  assert.equal(shouldBlockWrite('DELETE', '/super/api/list', h), true)
+
+  const sinCookie = await viewAsWriteBlock({
+    method: 'DELETE', pathname: '/super/api/list', cookie: undefined, secret: SECRET, header: h,
+  })
+  assert.equal(sinCookie, null)
+
+  const vencidaConSecreto = await viewAsWriteBlock({
+    method: 'DELETE', pathname: '/super/api/list', cookie: vencida, secret: SECRET, header: h,
+  })
+  assert.equal(vencidaConSecreto, null)
+
+  const basura = await viewAsWriteBlock({
+    method: 'DELETE', pathname: '/super/api/list', cookie: 'cc.no', secret: SECRET, header: h,
+  })
+  assert.equal(basura, null)
+
+  // La zona (edge) a veces no tiene AUTH_SECRET inlineado. Cualquier residuo
+  // de la cookie no puede frenar la escritura: el shell es el que corta la
+  // impersonación de verdad.
+  const vencidaSinSecreto = await viewAsWriteBlock({
+    method: 'DELETE', pathname: '/super/api/list', cookie: vencida, secret: undefined, header: h,
+  })
+  assert.equal(vencidaSinSecreto, null)
+
+  const basuraSinSecreto = await viewAsWriteBlock({
+    method: 'DELETE', pathname: '/super/api/list', cookie: 'cualquier-cosa', secret: undefined, header: h,
+  })
+  assert.equal(basuraSinSecreto, null)
+
+  const vigenteSinSecreto = await viewAsWriteBlock({
+    method: 'POST', pathname: '/super/api/reset', cookie: token, secret: undefined, header: h,
+  })
+  assert.equal(vigenteSinSecreto, null)
+
+  const vigente = await viewAsWriteBlock({
+    method: 'DELETE', pathname: '/super/api/list', cookie: token, secret: SECRET, header: h,
+  })
+  assert.equal(vigente?.code, 'view_as_readonly')
+
+  const terminar = await viewAsWriteBlock({
+    method: 'POST', pathname: '/super/api/reset', cookie: token, secret: SECRET, header: h,
+  })
+  assert.equal(terminar?.code, 'view_as_readonly')
+  assert.match(terminar?.error ?? '', /Clara/)
+})
+
+test('al reenviar a la zona se sacan las cookies de ver como y queda la sesión', () => {
+  const header = [
+    '__Secure-authjs.session-token=abc',
+    'cc_view_as=firmada',
+    'cc_viewing=Clara',
+    'otra=1',
+  ].join('; ')
+  assert.equal(
+    stripCookieHeader(header, ['cc_view_as', 'cc_viewing']),
+    '__Secure-authjs.session-token=abc; otra=1',
+  )
+  assert.equal(stripCookieHeader(null, ['cc_view_as']), '')
+  assert.equal(stripCookieHeader('cc_view_as=solo', ['cc_view_as']), '')
 })
