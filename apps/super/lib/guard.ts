@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { currentUser } from './identity'
 import { canAccessList, isListOwner } from './db'
+import { parseListId } from './ids'
 
 // Blindaje real de las APIs de la zona: decodifica el JWT del shell (runtime
 // Node, vía currentUser) y corta con 401 si no hay sesión válida. Complementa
@@ -21,30 +22,34 @@ export async function requireUser(): Promise<{ user: User } | { res: NextRespons
 // Usuario + acceso a la lista. 401 si no hay sesión, 400 si falta/mal el id,
 // 403 si no tiene acceso a esa lista.
 export async function requireListAccess(
-  listId: number | null | undefined
+  listId: unknown
 ): Promise<{ user: User; listId: number } | { res: NextResponse }> {
   const user = await currentUser()
-  if (!user) return { res: NextResponse.json({ error: 'no autenticado' }, { status: 401 }) }
-  if (listId == null || !Number.isFinite(listId)) {
-    return { res: NextResponse.json({ error: 'falta la lista' }, { status: 400 }) }
+  if (!user) return { res: NextResponse.json({ error: 'no autenticado', code: 'auth' }, { status: 401 }) }
+  const id = parseListId(listId)
+  if (id == null) {
+    console.error('[super] id de lista rechazado', { type: typeof listId })
+    return { res: NextResponse.json({ error: 'falta la lista', code: 'bad_list' }, { status: 400 }) }
   }
-  if (!(await canAccessList(listId, user.email))) {
-    return { res: NextResponse.json({ error: 'sin acceso a esta lista' }, { status: 403 }) }
+  if (!(await canAccessList(id, user.email))) {
+    return { res: NextResponse.json({ error: 'sin acceso a esta lista', code: 'forbidden' }, { status: 403 }) }
   }
-  return { user, listId }
+  return { user, listId: id }
 }
 
 // Igual que el anterior pero exige ser el dueño (para compartir / renombrar).
 export async function requireListOwner(
-  listId: number | null | undefined
+  listId: unknown
 ): Promise<{ user: User; listId: number } | { res: NextResponse }> {
   const user = await currentUser()
-  if (!user) return { res: NextResponse.json({ error: 'no autenticado' }, { status: 401 }) }
-  if (listId == null || !Number.isFinite(listId)) {
-    return { res: NextResponse.json({ error: 'falta la lista' }, { status: 400 }) }
+  if (!user) return { res: NextResponse.json({ error: 'no autenticado', code: 'auth' }, { status: 401 }) }
+  const id = parseListId(listId)
+  if (id == null) {
+    console.error('[super] id de lista rechazado', { type: typeof listId })
+    return { res: NextResponse.json({ error: 'falta la lista', code: 'bad_list' }, { status: 400 }) }
   }
-  if (!(await isListOwner(listId, user.email))) {
-    return { res: NextResponse.json({ error: 'solo el dueño' }, { status: 403 }) }
+  if (!(await isListOwner(id, user.email))) {
+    return { res: NextResponse.json({ error: 'solo el dueño', code: 'forbidden' }, { status: 403 }) }
   }
-  return { user, listId }
+  return { user, listId: id }
 }

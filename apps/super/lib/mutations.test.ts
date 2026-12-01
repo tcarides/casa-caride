@@ -33,19 +33,23 @@ test('destildar comprados deja los 26 en la lista y les saca el tilde', () => {
   assert.equal(after.filter((i) => i.checked).length, 0)
 })
 
-test('el 403 de ver como se muestra tal cual, y otro error también tiene texto', () => {
+test('el toast dice el status y el código, no solo el texto genérico', () => {
   const viendo = new WriteFailed(
     403,
     'view_as_readonly',
     'Estás viendo como Flori. No podés crear, editar ni borrar nada.',
   )
   assert.match(mutationErrorMessage(viendo), /viendo como Flori/)
-  assert.match(mutationErrorMessage(viendo), /No podés/)
+  assert.match(mutationErrorMessage(viendo), /\(403 view_as_readonly\)/)
 
-  const dueno = new WriteFailed(403, undefined, 'solo el dueño puede borrar la lista')
-  assert.equal(mutationErrorMessage(dueno), 'solo el dueño puede borrar la lista')
+  const lista = new WriteFailed(400, 'bad_list', 'falta la lista')
+  assert.equal(mutationErrorMessage(lista), 'falta la lista (400 bad_list)')
 
-  assert.match(mutationErrorMessage(new WriteFailed(401, undefined, undefined)), /sesión/)
+  const db = new WriteFailed(500, 'db', 'No se pudo guardar la compra')
+  assert.match(mutationErrorMessage(db), /\(500 db\)/)
+
+  assert.match(mutationErrorMessage(new WriteFailed(401, 'auth', undefined)), /sesión/)
+  assert.match(mutationErrorMessage(new WriteFailed(401, 'auth', undefined)), /\(401 auth\)/)
   assert.match(mutationErrorMessage(new Error('reset')), /volvió a como estaba/)
 })
 

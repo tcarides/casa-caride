@@ -10,7 +10,6 @@ import {
   openViewAs,
   readonlyBody,
   shouldBlockWrite,
-  stripCookieHeader,
   viewAsCookieOptions,
   type ViewAs,
 } from '@casa/view-as'
@@ -30,19 +29,10 @@ function clearViewAs(res: NextResponse) {
   return res
 }
 
-// La cookie ya no corresponde a esta sesión (vencida, firma mala, o de otro
-// admin). La borramos en la respuesta y, además, no se la reenviamos a la
-// zona: el rewrite manda el Cookie original, y el middleware de súper (y del
-// resto) responde 403 a un DELETE/POST si ve una cc_view_as que no puede
-// descartar. Sin esto, el dueño no puede borrar su lista aunque no esté
-// viendo como nadie.
-function continueWithoutStaleViewAs(req: { headers: Headers }): NextResponse {
-  const headers = new Headers(req.headers)
-  const cookie = stripCookieHeader(req.headers.get('cookie'), [VIEW_AS_COOKIE, VIEW_AS_HINT])
-  if (cookie) headers.set('cookie', cookie)
-  else headers.delete('cookie')
-  return NextResponse.next({ request: { headers } })
-}
+// La cookie ya no es una impersonación activa: la vencemos en la respuesta.
+// No reescribimos los headers del request. En el rewrite externo a la zona,
+// NextResponse.next({ request: { headers } }) rearma el POST y pierde el
+// body: Terminar compra llegaba sin listId.
 
 // Acceso por niveles (la home y las apps públicas no requieren login).
 // Tiene que coincidir con el launcher: lo que se ve bloqueado no se abre por URL.
@@ -85,7 +75,7 @@ export default auth(async (req) => {
 
   const done = (res?: NextResponse) => {
     if (!res && !clear) return
-    const out = res ?? continueWithoutStaleViewAs(req)
+    const out = res ?? NextResponse.next()
     return clear ? clearViewAs(out) : out
   }
 
