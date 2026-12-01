@@ -34,21 +34,27 @@ export function itemsAfterReset<T extends { needed: boolean; checked: boolean }>
   )
 }
 
+function statusTag(err: WriteFailed): string {
+  return [String(err.status), err.code].filter(Boolean).join(' ')
+}
+
 export function mutationErrorMessage(
   err: unknown,
   fallback = 'No se pudo guardar. La lista volvió a como estaba.',
 ): string {
-  if (err instanceof WriteFailed) {
-    if (err.code === 'view_as_readonly') {
-      return (
-        err.serverMessage?.trim() ||
-        'Estás viendo como otra persona. No podés crear, editar ni borrar nada.'
-      )
-    }
-    if (err.status === 403 && err.serverMessage?.trim()) return err.serverMessage.trim()
-    if (err.status === 401) return 'Se venció la sesión. Volvé a entrar y probá de nuevo.'
+  if (!(err instanceof WriteFailed)) return fallback
+  const tag = statusTag(err)
+  if (err.code === 'view_as_readonly') {
+    const msg =
+      err.serverMessage?.trim() ||
+      'Estás viendo como otra persona. No podés crear, editar ni borrar nada.'
+    return `${msg} (${tag})`
   }
-  return fallback
+  if (err.status === 401) {
+    return `Se venció la sesión. Volvé a entrar y probá de nuevo. (${tag})`
+  }
+  if (err.serverMessage?.trim()) return `${err.serverMessage.trim()} (${tag})`
+  return `No se pudo guardar (${tag}). La lista volvió a como estaba.`
 }
 
 export async function ensureOk(res: Response): Promise<void> {
