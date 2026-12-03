@@ -9,6 +9,8 @@ import {
   IconPencil, IconTrash, IconCopy, IconShare, IconRefresh, IconSearch,
   IconPlus, IconChevronLeft, IconChevronRight, IconExternal, IconGift,
 } from '../icons'
+import { DeseoDetalle } from '../DeseoDetalle'
+import { armarDetalle } from '@/lib/detalle'
 import { CasaBack } from '../CasaBack'
 
 type Moneda = 'ARS' | 'USD'
@@ -540,31 +542,51 @@ function GrupoView({ grupo, busy, onBack, onShare, onCopyGroup, onRename, onDele
 // Fila de deseo en la tab "Deseos" (listado plano del grupo): muestra el ítem
 // y para quién es; al tocar lleva a la pantalla de esa persona (para editar).
 function DeseoFlatCard({ deseo: d, persona: p, onOpen }: { deseo: Deseo; persona: Participante; onOpen: () => void }) {
+  const [abierto, setAbierto] = useState(false)
   const rep = precioRep(d)
   const img = imagenRep(d)
   const n = d.opciones.length
   return (
-    <button className="nv-deseo nv-deseo--flat" onClick={onOpen}>
-      {img
-        // eslint-disable-next-line @next/next/no-img-element
-        ? <img className="nv-deseo-img" src={img} alt="" loading="lazy" />
-        : <div className="nv-deseo-img nv-deseo-img--ph" aria-hidden><IconGift size={22} /></div>}
-      <div className="nv-deseo-body">
-        <div className="nv-deseo-top">
-          <div className="nv-deseo-title">{d.titulo}</div>
-          {rep && <div className="nv-deseo-price">{fmtMoney(rep.precio, rep.moneda)}</div>}
+    <>
+      <div className="nv-deseo nv-deseo--flat nv-deseo--abrir" onClick={() => setAbierto(true)}>
+        {img
+          // eslint-disable-next-line @next/next/no-img-element
+          ? <img className="nv-deseo-img" src={img} alt="" loading="lazy" />
+          : <div className="nv-deseo-img nv-deseo-img--ph" aria-hidden><IconGift size={22} /></div>}
+        <div className="nv-deseo-body">
+          <div className="nv-deseo-top">
+            <button type="button" className="nv-deseo-title nv-deseo-titlebtn" onClick={() => setAbierto(true)}>
+              {d.titulo}
+            </button>
+            {rep && <div className="nv-deseo-price">{fmtMoney(rep.precio, rep.moneda)}</div>}
+          </div>
+          <div className="nv-deseo-sub">
+            <span className={`nv-prio nv-prio--${d.prioridad}`}>{PRIO_LABEL[d.prioridad]}</span>
+            {n > 0 && <span className="nv-opc-count">{n} {n === 1 ? 'opción' : 'opciones'}</span>}
+            <span className="nv-para">
+              <span className="nv-para-av" aria-hidden>{p.emoji || inicial(p.nombre)}</span>
+              {p.nombre}
+            </span>
+          </div>
         </div>
-        <div className="nv-deseo-sub">
-          <span className={`nv-prio nv-prio--${d.prioridad}`}>{PRIO_LABEL[d.prioridad]}</span>
-          {n > 0 && <span className="nv-opc-count">{n} {n === 1 ? 'opción' : 'opciones'}</span>}
-          <span className="nv-para">
-            <span className="nv-para-av" aria-hidden>{p.emoji || inicial(p.nombre)}</span>
-            {p.nombre}
-          </span>
-        </div>
+        <button
+          type="button"
+          className="nv-deseo-ir"
+          title={`Ver la lista de ${p.nombre}`}
+          aria-label={`Ver la lista de ${p.nombre}`}
+          onClick={(e) => { e.stopPropagation(); onOpen() }}
+        >
+          <IconChevronRight className="nv-persona-chev" size={18} />
+        </button>
       </div>
-      <IconChevronRight className="nv-persona-chev" size={18} />
-    </button>
+      {abierto && (
+        <DeseoDetalle
+          deseo={armarDetalle(d, { nombre: p.nombre, emoji: p.emoji })}
+          onClose={() => setAbierto(false)}
+          acciones={{ onOpenLista: onOpen }}
+        />
+      )}
+    </>
   )
 }
 
@@ -603,7 +625,7 @@ function PersonaView({ grupo, persona: p, busy, onBack, onCopy, onRename, onDele
       <div className="nv-deseos-list">
         {p.deseos.map((d) => (
           <DeseoCard
-            key={d.id} deseo={d}
+            key={d.id} deseo={d} para={p}
             onEdit={() => onEditDeseo(d)} onDelete={() => onDeleteDeseo(d)}
             onAddOpcion={() => onAddOpcion(d)}
             onEditOpcion={onEditOpcion} onDeleteOpcion={onDeleteOpcion} onRefreshOpcion={onRefreshOpcion}
@@ -620,22 +642,30 @@ function PersonaView({ grupo, persona: p, busy, onBack, onCopy, onRename, onDele
 }
 
 // Un deseo (concepto) con su cabecera y la lista de opciones (alternativas).
-function DeseoCard({ deseo: d, onEdit, onDelete, onAddOpcion, onEditOpcion, onDeleteOpcion, onRefreshOpcion, onChooseOpcion }: {
+// Tocar el deseo abre el detalle; editar, borrar y los botones de cada opción no.
+function DeseoCard({ deseo: d, para, onEdit, onDelete, onAddOpcion, onEditOpcion, onDeleteOpcion, onRefreshOpcion, onChooseOpcion }: {
   deseo: Deseo
+  para?: { nombre: string; emoji: string | null }
   onEdit: () => void; onDelete: () => void; onAddOpcion: () => void
   onEditOpcion: (o: Opcion) => void; onDeleteOpcion: (o: Opcion) => void; onRefreshOpcion: (o: Opcion) => void
   onChooseOpcion: (o: Opcion) => void
 }) {
+  const [abierto, setAbierto] = useState(false)
+  const [fotoId, setFotoId] = useState<number | null>(null)
   const elegida = opcionElegida(d)
   const varias = d.opciones.length > 1
+  function abrir(desdeFoto: number | null) {
+    setFotoId(desdeFoto)
+    setAbierto(true)
+  }
   return (
-    <div className="nv-dg">
+    <div className="nv-dg nv-deseo--abrir" onClick={() => abrir(null)}>
       <div className="nv-dg-head">
-        <div className="nv-dg-titlewrap">
+        <button type="button" className="nv-dg-titlewrap nv-dg-open" onClick={() => abrir(null)} aria-label={`Ver ${d.titulo}`}>
           <span className={`nv-prio nv-prio--${d.prioridad}`}>{PRIO_LABEL[d.prioridad]}</span>
-          <h3 className="nv-dg-title">{d.titulo}</h3>
-        </div>
-        <div className="nv-dg-actions">
+          <span className="nv-dg-title">{d.titulo}</span>
+        </button>
+        <div className="nv-dg-actions" onClick={(e) => e.stopPropagation()}>
           <button className="nv-icon-btn" title="Editar deseo" onClick={onEdit}><IconPencil size={16} /></button>
           <button className="nv-icon-btn nv-icon-btn--danger" title="Borrar deseo" onClick={onDelete}><IconTrash size={16} /></button>
         </div>
@@ -650,42 +680,64 @@ function DeseoCard({ deseo: d, onEdit, onDelete, onAddOpcion, onEditOpcion, onDe
             principal={elegida?.id === o.id}
             seleccionable={varias}
             onChoose={() => onChooseOpcion(o)}
+            onOpenFoto={o.imagenUrl ? () => abrir(o.id) : undefined}
             onEdit={() => onEditOpcion(o)} onDelete={() => onDeleteOpcion(o)} onRefresh={() => onRefreshOpcion(o)}
           />
         ))}
         {d.opciones.length === 0 && <div className="nv-dg-empty">Sin opciones todavía.</div>}
       </div>
 
-      <button className="nv-btn nv-btn--sm nv-dg-add" onClick={onAddOpcion}><IconPlus size={15} /> Opción</button>
+      <button className="nv-btn nv-btn--sm nv-dg-add" onClick={(e) => { e.stopPropagation(); onAddOpcion() }}><IconPlus size={15} /> Opción</button>
+      {abierto && (
+        <DeseoDetalle
+          deseo={armarDetalle(d, para ? { nombre: para.nombre, emoji: para.emoji } : null)}
+          fotoOpcionId={fotoId}
+          onClose={() => setAbierto(false)}
+          acciones={{
+            onEdit,
+            onDelete,
+            onAddOpcion,
+            onEditOpcion: (id) => { const o = d.opciones.find((x) => x.id === id); if (o) onEditOpcion(o) },
+            onDeleteOpcion: (id) => { const o = d.opciones.find((x) => x.id === id); if (o) onDeleteOpcion(o) },
+            onRefreshOpcion: (id) => { const o = d.opciones.find((x) => x.id === id); if (o) onRefreshOpcion(o) },
+            onChooseOpcion: (id) => { const o = d.opciones.find((x) => x.id === id); if (o) onChooseOpcion(o) },
+          }}
+        />
+      )}
     </div>
   )
 }
 
 // Una opción (alternativa) dentro de un deseo. Con varias opciones muestra su
 // letra (A, B, C…) como selector de la opción principal (la de la foto/precio).
-function OpcionRow({ opcion: o, letra, principal, seleccionable, onChoose, onEdit, onDelete, onRefresh }: {
+function OpcionRow({ opcion: o, letra, principal, seleccionable, onChoose, onOpenFoto, onEdit, onDelete, onRefresh }: {
   opcion: Opcion; letra: string; principal: boolean; seleccionable: boolean
-  onChoose: () => void; onEdit: () => void; onDelete: () => void; onRefresh: () => void
+  onChoose: () => void; onOpenFoto?: () => void
+  onEdit: () => void; onDelete: () => void; onRefresh: () => void
 }) {
   return (
     <div className={`nv-deseo nv-opcion${seleccionable && principal ? ' nv-opcion--on' : ''}`}>
       {seleccionable && (
         <button
-          className="nv-opcion-pick" onClick={onChoose} aria-pressed={principal}
+          className="nv-opcion-pick" onClick={(e) => { e.stopPropagation(); onChoose() }} aria-pressed={principal}
           title={principal ? 'Opción principal (la de la foto/precio)' : 'Elegir como opción principal'}
         >
           {letra}
         </button>
       )}
       {o.imagenUrl
-        // eslint-disable-next-line @next/next/no-img-element
-        ? <img className="nv-deseo-img" src={o.imagenUrl} alt="" loading="lazy" />
+        ? (
+          <button type="button" className="nv-deseo-imgbtn" onClick={(e) => { e.stopPropagation(); onOpenFoto?.() }} aria-label="Ver foto">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img className="nv-deseo-img" src={o.imagenUrl} alt="" loading="lazy" />
+          </button>
+        )
         : <div className="nv-deseo-img nv-deseo-img--ph" aria-hidden><IconGift size={22} /></div>}
       <div className="nv-deseo-body">
         <div className="nv-deseo-top">
           <div className="nv-deseo-title">{o.titulo || (o.link ? linkHost(o.link) : 'Opción')}</div>
           {o.precio != null && <div className="nv-deseo-price">{fmtMoney(o.precio, o.moneda)}</div>}
-          <div className="nv-deseo-actions">
+          <div className="nv-deseo-actions" onClick={(e) => e.stopPropagation()}>
             {o.link && <button className="nv-icon-btn" title="Actualizar precio/imagen del link" onClick={onRefresh}><IconRefresh size={16} /></button>}
             <button className="nv-icon-btn" title="Editar opción" onClick={onEdit}><IconPencil size={16} /></button>
             <button className="nv-icon-btn nv-icon-btn--danger" title="Borrar opción" onClick={onDelete}><IconTrash size={16} /></button>
@@ -693,7 +745,11 @@ function OpcionRow({ opcion: o, letra, principal, seleccionable, onChoose, onEdi
         </div>
         <div className="nv-deseo-sub">
           {seleccionable && principal && <span className="nv-opcion-badge">Principal</span>}
-          {o.link && <a className="nv-deseo-link" href={o.link} target="_blank" rel="noopener noreferrer"><IconExternal size={13} /> {linkHost(o.link)}</a>}
+          {o.link && (
+            <a className="nv-deseo-link" href={o.link} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}>
+              <IconExternal size={13} /> {linkHost(o.link)}
+            </a>
+          )}
           {o.nota && <span className="nv-deseo-optnota">{o.nota}</span>}
         </div>
       </div>

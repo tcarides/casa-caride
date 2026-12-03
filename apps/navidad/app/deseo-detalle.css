@@ -1,0 +1,146 @@
+/* Detalle de un deseo: sheet desde abajo (PWA, celular primero). */
+
+.nv-deseo-titlebtn {
+  background: none; border: none; padding: 0; margin: 0;
+  color: inherit; font: inherit; font-size: 0.95rem; font-weight: 600; line-height: 1.25;
+  text-align: left; cursor: pointer; flex: 1; min-width: 0; word-break: break-word;
+}
+button.nv-dg-open {
+  background: none; border: none; padding: 0; margin: 0;
+  color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.nv-deseo--abrir { cursor: pointer; }
+.nv-deseo.nv-deseo--abrir:active { transform: scale(.99); }
+.nv-deseo-titlebtn:focus-visible,
+.nv-dg-open:focus-visible,
+.nv-deseo-ir:focus-visible,
+.nv-det-x:focus-visible {
+  outline: 2px solid var(--nav, #E0484D); outline-offset: 2px;
+}
+.nv-det-foto:focus-visible { outline: none; box-shadow: inset 0 0 0 3px var(--nav, #E0484D); }
+
+.nv-deseo-ir {
+  flex: 0 0 auto; background: none; border: none; color: var(--text-hint, #5a5a56);
+  padding: 8px; margin-right: -4px; cursor: pointer; display: inline-grid; place-items: center;
+}
+.nv-deseo-imgbtn {
+  padding: 0; border: none; background: none; cursor: pointer;
+  border-radius: 10px; flex: 0 0 auto; display: block;
+}
+.nv-deseo-imgbtn .nv-deseo-img { display: block; }
+
+/* En un celular el precio y los 3 botones no dejan lugar al título y
+   `word-break` lo parte letra por letra. El título se queda legible y
+   los botones bajan de renglón. */
+.nv-opciones .nv-deseo-top { flex-wrap: wrap; }
+.nv-opciones .nv-deseo-title {
+  flex: 1 1 auto;
+  min-width: min(100%, 9rem);
+  word-break: normal;
+  overflow-wrap: anywhere;
+}
+
+.nv-det-bg {
+  position: fixed; inset: 0; z-index: 70; background: rgba(0, 0, 0, .55);
+  display: flex; align-items: flex-end; justify-content: center;
+}
+.nv-det:focus { outline: none; }
+.nv-det {
+  width: 100%; max-width: 600px; max-height: 92dvh;
+  background: var(--bg-1, #141414);
+  border-top-left-radius: 22px; border-top-right-radius: 22px;
+  border-top: 1px solid var(--border-subtle, #2a2a2a);
+  display: flex; flex-direction: column;
+  box-shadow: 0 -12px 40px rgba(0, 0, 0, .45);
+}
+.nv-det-bar {
+  position: relative; flex: 0 0 auto; height: 46px;
+  display: flex; align-items: center; justify-content: center;
+}
+.nv-det-grab {
+  width: 36px; height: 4px; border-radius: 999px; background: var(--bg-4, #3a3a3a);
+}
+.nv-det-x {
+  position: absolute; right: 8px; top: 4px;
+  width: 40px; height: 40px; border: none; border-radius: 12px;
+  background: transparent; color: var(--text-sec, #9a9a94);
+  font-size: 1.15rem; cursor: pointer;
+}
+.nv-det-x:hover { color: var(--text-pri, #f2f2f0); background: var(--bg-2, #1e1e1e); }
+.nv-det-scroll {
+  overflow-y: auto; overscroll-behavior: contain;
+  padding: 0 16px calc(18px + env(safe-area-inset-bottom));
+  -webkit-overflow-scrolling: touch;
+}
+
+.nv-det-foto {
+  display: block; width: calc(100% + 32px); margin: 0 -16px 12px;
+  padding: 0; border: none; background: #0a0a0a; cursor: zoom-in;
+}
+.nv-det-foto img {
+  display: block; width: 100%; height: auto; max-height: 72vw;
+  object-fit: contain; background: #0a0a0a;
+}
+.nv-det-foto-hint {
+  margin: -4px 0 12px; font-size: 0.75rem; color: var(--text-hint, #5a5a56); text-align: center;
+}
+
+.nv-det-title {
+  font-size: 1.35rem; font-weight: 800; line-height: 1.2; word-break: break-word; margin: 0 0 8px;
+}
+.nv-det-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
+.nv-det-nota {
+  font-size: 0.95rem; line-height: 1.45; color: var(--text-sec, #9a9a94);
+  white-space: pre-wrap; word-break: break-word; margin: 0 0 12px;
+}
+.nv-det-precio { font-size: 1.3rem; font-weight: 800; margin: 0 0 14px; }
+.nv-det-links { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.nv-det-links .nv-btn { text-decoration: none; }
+
+.nv-det-sec {
+  font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em;
+  color: var(--text-hint, #5a5a56); margin: 4px 0 0; padding-top: 12px;
+  border-top: 1px solid var(--border-subtle, #2a2a2a);
+}
+.nv-det-op {
+  padding: 12px 0; border-bottom: 1px solid var(--border-subtle, #2a2a2a);
+}
+.nv-det-op:last-child { border-bottom: none; }
+.nv-det-op-top { display: flex; align-items: flex-start; gap: 10px; }
+.nv-det-op-thumb {
+  padding: 0; border: none; background: none; cursor: zoom-in; border-radius: 10px; flex: 0 0 auto;
+}
+.nv-det-op-thumb img {
+  display: block; width: 64px; height: 64px; object-fit: cover; border-radius: 10px; background: var(--bg-2, #1e1e1e);
+}
+.nv-det-op-body { flex: 1; min-width: 0; }
+.nv-det-op-title { font-weight: 700; word-break: break-word; }
+.nv-det-op-precio { font-weight: 700; margin-top: 2px; }
+.nv-det-op-nota { font-size: 0.82rem; color: var(--text-sec, #9a9a94); margin-top: 4px; }
+.nv-det-op-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.nv-det-op-actions .nv-btn { text-decoration: none; }
+
+.nv-det-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
+
+.nv-zoom {
+  position: fixed; inset: 0; z-index: 80; background: rgba(0, 0, 0, .94);
+  display: flex; flex-direction: column; overflow: hidden;
+}
+.nv-zoom-x {
+  position: absolute; top: calc(10px + env(safe-area-inset-top)); right: 10px; z-index: 2;
+  width: 44px; height: 44px; border: none; border-radius: 999px;
+  background: rgba(255, 255, 255, .14); color: #fff; font-size: 1.2rem; cursor: pointer;
+}
+.nv-zoom-frame {
+  flex: 1; min-height: 0; min-width: 0; width: 100%; overflow: auto;
+  display: flex; align-items: center; justify-content: center;
+  padding: calc(64px + env(safe-area-inset-top)) 12px 12px;
+}
+.nv-zoom-frame.is-in { display: block; }
+.nv-zoom-frame img { max-width: 100%; max-height: 100%; object-fit: contain; cursor: zoom-in; }
+.nv-zoom-frame.is-in img { max-width: none; max-height: none; width: 200%; height: auto; cursor: zoom-out; }
+.nv-zoom-hint {
+  flex: 0 0 auto; text-align: center; color: rgba(255, 255, 255, .72);
+  font-size: 0.8rem; padding: 8px 16px calc(12px + env(safe-area-inset-bottom));
+  pointer-events: none; background: rgba(0, 0, 0, .94);
+}

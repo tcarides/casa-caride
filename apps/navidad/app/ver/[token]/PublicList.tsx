@@ -3,6 +3,8 @@
 import { useMemo, useState } from 'react'
 import type { Participante, Deseo, Opcion, Moneda } from '@/lib/db'
 import { fmtMoney, linkHost } from '@/lib/format'
+import { armarDetalle } from '@/lib/detalle'
+import { DeseoDetalle } from '../../DeseoDetalle'
 import { IconGift, IconExternal, IconSearch, IconChevronRight } from '../../icons'
 
 const PRIO_LABEL: Record<string, string> = { alta: 'Alta', media: 'Media', baja: 'Baja' }
@@ -44,39 +46,57 @@ function resumen(deseos: Deseo[]): string {
 }
 
 // Tarjeta de deseo (solo lectura). Con `para` muestra para quién es (tab Deseos).
-function DeseoCard({ d, para }: { d: Deseo; para?: Participante }) {
+// Tocar la tarjeta abre el detalle; el link no.
+function DeseoCard({ d, para, de }: { d: Deseo; para?: Participante; de: Participante }) {
+  const [abierto, setAbierto] = useState(false)
   const o = opcionElegida(d)
   return (
-    <div className="nv-deseo">
-      {o?.imagenUrl
-        // eslint-disable-next-line @next/next/no-img-element
-        ? <img className="nv-deseo-img" src={o.imagenUrl} alt="" loading="lazy" />
-        : <div className="nv-deseo-img nv-deseo-img--ph" aria-hidden><IconGift size={22} /></div>}
-      <div className="nv-deseo-body">
-        <div className="nv-deseo-top">
-          <div className="nv-deseo-title">{d.titulo}</div>
-          {o?.precio != null && <div className="nv-deseo-price">{fmtMoney(o.precio, o.moneda)}</div>}
+    <>
+      <div className="nv-deseo nv-deseo--abrir" onClick={() => setAbierto(true)}>
+        {o?.imagenUrl
+          // eslint-disable-next-line @next/next/no-img-element
+          ? <img className="nv-deseo-img" src={o.imagenUrl} alt="" loading="lazy" />
+          : <div className="nv-deseo-img nv-deseo-img--ph" aria-hidden><IconGift size={22} /></div>}
+        <div className="nv-deseo-body">
+          <div className="nv-deseo-top">
+            <button type="button" className="nv-deseo-title nv-deseo-titlebtn" onClick={() => setAbierto(true)}>
+              {d.titulo}
+            </button>
+            {o?.precio != null && <div className="nv-deseo-price">{fmtMoney(o.precio, o.moneda)}</div>}
+          </div>
+          <div className="nv-deseo-sub">
+            <span className={`nv-prio nv-prio--${d.prioridad}`}>{PRIO_LABEL[d.prioridad]}</span>
+            {o?.link && (
+              <a
+                className="nv-deseo-link"
+                href={o.link}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <IconExternal size={13} /> {linkHost(o.link)}
+              </a>
+            )}
+            {d.opciones.length > 1 && (
+              <span className="nv-opc-count">{d.opciones.length} opciones</span>
+            )}
+            {para && (
+              <span className="nv-para">
+                <span className="nv-para-av" aria-hidden>{para.emoji || inicial(para.nombre)}</span>
+                {para.nombre}
+              </span>
+            )}
+          </div>
+          {d.nota && <div className="nv-deseo-nota">{d.nota}</div>}
         </div>
-        <div className="nv-deseo-sub">
-          <span className={`nv-prio nv-prio--${d.prioridad}`}>{PRIO_LABEL[d.prioridad]}</span>
-          {o?.link && (
-            <a className="nv-deseo-link" href={o.link} target="_blank" rel="noopener noreferrer">
-              <IconExternal size={13} /> {linkHost(o.link)}
-            </a>
-          )}
-          {d.opciones.length > 1 && (
-            <span className="nv-opc-count">{d.opciones.length} opciones</span>
-          )}
-          {para && (
-            <span className="nv-para">
-              <span className="nv-para-av" aria-hidden>{para.emoji || inicial(para.nombre)}</span>
-              {para.nombre}
-            </span>
-          )}
-        </div>
-        {d.nota && <div className="nv-deseo-nota">{d.nota}</div>}
       </div>
-    </div>
+      {abierto && (
+        <DeseoDetalle
+          deseo={armarDetalle(d, { nombre: de.nombre, emoji: de.emoji })}
+          onClose={() => setAbierto(false)}
+        />
+      )}
+    </>
   )
 }
 
@@ -190,7 +210,7 @@ export default function PublicList({ participantes }: { participantes: Participa
                   {exp &&
                     (p.deseos.length ? (
                       <div className="nv-deseos nv-pub-pacc-body">
-                        {p.deseos.map((d) => <DeseoCard key={d.id} d={d} />)}
+                        {p.deseos.map((d) => <DeseoCard key={d.id} d={d} de={p} />)}
                       </div>
                     ) : (
                       <div className="nv-dg-empty">Sin deseos todavía.</div>
@@ -209,7 +229,7 @@ export default function PublicList({ participantes }: { participantes: Participa
             <div className="nv-empty">No encontramos nada con “{q.trim()}”.</div>
           )}
           <div className="nv-deseos">
-            {deseosF.map(({ d, p }) => <DeseoCard key={d.id} d={d} para={p} />)}
+            {deseosF.map(({ d, p }) => <DeseoCard key={d.id} d={d} para={p} de={p} />)}
           </div>
         </>
       )}
